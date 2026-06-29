@@ -16,7 +16,8 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Filter XMLTV EPG file for selected channels.")
     parser.add_argument('--input', help='Path to input XMLTV file')
     parser.add_argument('--output', required=True, help='Path to output filtered XMLTV file')
-    parser.add_argument('--channels', required=True, help='Comma-separated list of channel names (e.g., RTL,ProSieben)')
+    parser.add_argument('--channels', required=False, help='Comma-separated list of channel names (e.g., RTL,ProSieben)')
+    parser.add_argument('--channel-ids', required=False, help="Comma-separated list of channel IDs")
     parser.add_argument('--url-extern', help='Optional: external URL to fetch XMLTV file from')
     return parser.parse_args()
 
@@ -45,19 +46,25 @@ def main():
         temp_download = input_file
 
     # Parse channel filter list
-    channel_names = {name.strip() for name in args.channels.split(',')}
+    if not args.channels and not args.channel_ids:
+        parser.error("At least one of channels or channel_ids is required")
 
     tree = etree.parse(input_file)
     root = tree.getroot()
 
     # Collect allowed channel IDs
     allowed_ids = set()
-    for channel in root.findall("channel"):
-        display_name_el = channel.find("display-name")
-        if display_name_el is not None:
-            name = normalize_text(display_name_el.text.strip())
-            if name in channel_names:
-                allowed_ids.add(channel.get("id"))
+    if args.channels and len(args.channels) > 0:
+        channel_names = {name.strip() for name in args.channels.split(',')}
+        for channel in root.findall("channel"):
+            display_name_el = channel.find("display-name")
+            if display_name_el is not None:
+                name = normalize_text(display_name_el.text.strip())
+                if name in channel_names:
+                    allowed_ids.add(channel.get("id"))
+    if args.channel_ids and len(args.channel_ids) > 0:
+        for channel_id in {i.strip() for i in args.channel_ids.split(",")}:
+            allowed_ids.add(channel_id)
 
     # Build filtered XMLTV structure
     new_root = etree.Element("tv", attrib=root.attrib)
